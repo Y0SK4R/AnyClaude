@@ -1,0 +1,126 @@
+# Glass Remote
+
+Control your computer from your Android phone: trackpad, keyboard, media keys,
+slideshow clicker and power controls, with a frosted "liquid glass" interface.
+
+It has two parts:
+
+| Part | Where it runs | Folder |
+|------|---------------|--------|
+| **Glass Remote app** | Your Android phone (Android 8.0+) | [`android/`](android) |
+| **Glass Remote server** | The computer you want to control (Windows, macOS or Linux) | [`desktop-server/`](desktop-server) |
+
+## Setup
+
+### 1. Start the server on your computer
+
+You need Python 3.9 or newer.
+
+```bash
+cd desktop-server
+pip install -r requirements.txt
+python glass_remote_server.py
+```
+
+It prints the computer's address and a **6-digit PIN**:
+
+```
+==============================================
+  Glass Remote server is running
+  Computer : my-desktop
+  Address  : 192.168.1.20:47800
+  PIN      : 482913
+==============================================
+```
+
+Allow Python through the firewall if your OS asks. The server uses TCP port
+47800 and UDP port 47801 (for automatic discovery).
+
+**macOS:** grant your terminal app *Accessibility* permission
+(System Settings → Privacy & Security → Accessibility), or the mouse and
+keyboard won't move.
+
+**Linux:** needs an X11 session (on Wayland, pynput can't control the pointer).
+
+### 2. Install the app
+
+Download `GlassRemote-x.y.z.apk` from the
+[Releases page](https://github.com/Y0SK4R/AnyClaude/releases), open it on your
+phone and allow "install unknown apps" for your browser or file manager when
+Android asks.
+
+### 3. Connect
+
+Keep the phone on the same Wi-Fi as the computer. Open Glass Remote; your
+computer shows up under **On this Wi-Fi**. Tap it, type the PIN, and you're in.
+If it doesn't show up (some routers block discovery), tap **Enter address
+manually** and type the address the server printed.
+
+The app reconnects to the last computer on its own next time. Start the server
+with `--pin 123456` to keep the same PIN between restarts.
+
+## What you can do
+
+**Trackpad**
+- One finger: move the pointer (it speeds up with faster swipes)
+- Tap: left click · two-finger tap: right click · three-finger tap: middle click
+- Two fingers: scroll
+- Hold still for a moment, then drag: click-and-drag (select text, move windows)
+
+**Keyboard**: type live into the text field, with sticky Ctrl / Alt / Shift /
+Win (Cmd) modifiers, arrow keys, F1–F12, and one-tap shortcuts (copy, paste,
+undo, switch app, …). Shortcuts use Cmd on a Mac and Ctrl elsewhere.
+
+**Media**: play/pause, next/previous track, volume and mute, and a slideshow
+clicker (next/back, start, end).
+
+**System**: lock, sleep, restart, shut down (with confirmation), pointer speed,
+natural scrolling and haptics settings.
+
+## Server options
+
+```
+python glass_remote_server.py --port 47800 --pin 123456 --name "Office PC" --no-power
+```
+
+| Option | Meaning |
+|--------|---------|
+| `--port` | WebSocket port (discovery uses port + 1) |
+| `--pin` | Fixed PIN instead of a random one at each start |
+| `--name` | Name shown in the app (default: the computer's hostname) |
+| `--no-power` | Refuse lock / sleep / restart / shutdown from the phone |
+
+## Security
+
+Only use this on a network you trust, such as your home Wi-Fi. Anyone who has
+the PIN and is on the same network can control the computer. The connection is
+not encrypted, so others on the same network could see what you type through
+it; avoid typing passwords with it on shared Wi-Fi. Stop the server (Ctrl+C)
+when you're not using it.
+
+## Building the app yourself
+
+Requirements: JDK 17+ and the Android SDK (platform 36).
+
+```bash
+cd android
+./gradlew assembleRelease
+```
+
+The APK lands in `android/app/build/outputs/apk/release/`. To sign with your
+own key, create `android/keystore.properties`:
+
+```
+storeFile=/path/to/your.jks
+storePassword=…
+keyAlias=…
+keyPassword=…
+```
+
+Without it, the release build is signed with the debug key.
+
+### Tech
+
+Kotlin, Jetpack Compose, [Haze](https://github.com/chrisbanes/haze) for the
+real-time backdrop blur (Android 12+; older versions get a tinted fallback),
+OkHttp WebSocket. The server is Python with `websockets` and `pynput`.
