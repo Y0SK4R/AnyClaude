@@ -13,6 +13,22 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** A computer the app has connected to before, with its PIN, for one-tap reconnecting. */
+data class SavedComputer(val label: String, val host: String, val port: Int, val pin: String, val os: String) {
+    val key get() = "$host:$port"
+    /** Tailscale addresses live in 100.64.0.0/10. */
+    val isRemote get() = isTailscaleAddress(host)
+}
+
+fun isTailscaleAddress(host: String): Boolean {
+    val parts = host.split(".")
+    if (parts.size != 4 || parts[0] != "100") return false
+    val second = parts[1].toIntOrNull() ?: return false
+    return second in 64..127
+}
 
 class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     val client = RemoteClient()
@@ -33,7 +49,41 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     val lastHost: String? get() = prefs.getString("host", null)
     val lastName: String? get() = prefs.getString("name", null)
 
+    var saved by mutableStateOf(loadSaved())
+        private set
+
     private var scanJob: Job? = null
+
+    private fun loadSaved(): List<SavedComputer> = runCatching {
+        val arr = JSONArray(prefs.getString("saved", "[]"))
+        List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            SavedComputer(o.getString("label"), o.getString("host"), o.getInt("port"), o.getString("pin"), o.optString("os"))
+        }
+    }.getOrDefault(emptyList())
+
+    private fun storeSaved(list: List<SavedComputer>) {
+        saved = list
+        val arr = JSONArray()
+        list.forEach {
+            arr.put(JSONObject().put("label", it.label).put("host", it.host).put("port", it.port).put("pin", it.pin).put("os", it.os))
+        }
+        prefs.edit { putString("saved", arr.toString()) }
+    }
+
+    /** Remember a computer after a successful connection; the newest goes first. */
+    private fun rememberComputer(c: ConnState.Connected) {
+        val pin = prefs.getString("pin", null) ?: return
+        val where = if (isTailscaleAddress(c.host)) "Remote" else "Wi-Fi"
+        val entry = SavedComputer("${c.name} · $where", c.host, c.port, pin, c.os)
+        storeSaved(listOf(entry) + saved.filter { it.key != entry.key })
+    }
+
+    fun forget(computer: SavedComputer) {
+        storeSaved(saved.filter { it.key != computer.key })
+    }
+
+    fun connectSaved(computer: SavedComputer) = connect(computer.host, computer.port, computer.pin)
 
     init {
         // Reconnect to the last computer automatically.
@@ -50,6 +100,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                         wasConnected = true
                         retries = 0
                         prefs.edit { putString("name", s.name) }
+                        rememberComputer(s)
                         stopScanning()
                     }
                     is ConnState.Failed -> {
@@ -98,7 +149,12 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun disconnect(forget: Boolean) {
-        if (forget) prefs.edit { remove("pin") }
+        if (forget) {
+            val host = prefs.getString("host", null)
+            val port = prefs.getInt("port", DEFAULT_PORT)
+            storeSaved(saved.filter { it.key != "$host:$port" })
+            prefs.edit { remove("pin") }
+        }
         client.disconnect()
     }
 

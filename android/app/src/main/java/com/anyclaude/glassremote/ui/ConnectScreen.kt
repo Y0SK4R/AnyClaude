@@ -32,7 +32,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Laptop
 import androidx.compose.material.icons.rounded.Wifi
@@ -63,6 +66,7 @@ import com.anyclaude.glassremote.ConnState
 import com.anyclaude.glassremote.DEFAULT_PORT
 import com.anyclaude.glassremote.FoundComputer
 import com.anyclaude.glassremote.RemoteViewModel
+import com.anyclaude.glassremote.SavedComputer
 
 @Composable
 fun ConnectScreen(vm: RemoteViewModel, state: ConnState) {
@@ -93,6 +97,24 @@ fun ConnectScreen(vm: RemoteViewModel, state: ConnState) {
         Spacer(Modifier.height(28.dp))
 
         StatusBanner(state)
+
+        if (vm.saved.isNotEmpty()) {
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.History, null, tint = GlassColors.TextSecondary, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Saved", color = GlassColors.TextSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    vm.saved.forEachIndexed { i, pc ->
+                        if (i > 0) Spacer(Modifier.height(10.dp))
+                        SavedRow(pc, onConnect = { vm.connectSaved(pc) }, onForget = { vm.forget(pc) })
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
 
         // Discovered computers
         GlassPanel(Modifier.fillMaxWidth()) {
@@ -140,7 +162,7 @@ fun ConnectScreen(vm: RemoteViewModel, state: ConnState) {
                 GlassTextField(
                     value = address,
                     onValueChange = { address = it.trim() },
-                    placeholder = "192.168.1.20  or  192.168.1.20:47800",
+                    placeholder = "192.168.1.20  or  100.x.x.x (Tailscale)",
                     keyboardType = KeyboardType.Uri,
                 )
             }
@@ -173,12 +195,54 @@ fun ConnectScreen(vm: RemoteViewModel, state: ConnState) {
                 Text(
                     "Run the Glass Remote server on your computer:\n" +
                         "pip install -r requirements.txt\npython glass_remote_server.py\n\n" +
-                        "It shows a 6-digit PIN. Keep your phone and computer on the same Wi-Fi.",
+                        "It shows a 6-digit PIN. Keep your phone and computer on the same Wi-Fi.\n\n" +
+                        "Away from home? Install Tailscale on both, then enter the computer's " +
+                        "Remote address (100.x.x.x) manually. It's saved after the first time.",
                     color = GlassColors.TextSecondary, fontSize = 14.sp, lineHeight = 20.sp,
                 )
             }
         }
         Spacer(Modifier.height(32.dp))
+    }
+}
+
+@Composable
+private fun SavedRow(pc: SavedComputer, onConnect: () -> Unit, onForget: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        GlassButton(
+            onClick = onConnect,
+            modifier = Modifier.weight(1f).height(68.dp),
+            shape = RoundedCornerShape(20.dp),
+            tint = if (pc.isRemote) GlassColors.Violet.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.08f),
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(40.dp).glass(RoundedCornerShape(12.dp), blur = false, tint = Color.White.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (pc.isRemote) Icons.Rounded.Public else Icons.Rounded.Wifi, null,
+                        tint = Color.White, modifier = Modifier.size(22.dp),
+                    )
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(pc.label, color = GlassColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(
+                        if (pc.isRemote) "Tailscale · ${pc.host}" else "${osLabel(pc.os)} · ${pc.host}",
+                        color = GlassColors.TextTertiary, fontSize = 13.sp,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        GlassButton(
+            onClick = onForget,
+            modifier = Modifier.size(44.dp),
+            shape = Circle,
+            tint = Color.White.copy(alpha = 0.06f),
+            contentDescription = "Forget ${pc.label}",
+        ) { Icon(Icons.Rounded.Close, null, tint = GlassColors.TextSecondary, modifier = Modifier.size(18.dp)) }
     }
 }
 

@@ -30,7 +30,8 @@ It prints the computer's address and a **6-digit PIN**:
 ==============================================
   Glass Remote server is running
   Computer : my-desktop
-  Address  : 192.168.1.20:47800
+  Wi-Fi    : 192.168.1.20:47800
+  Remote   : 100.84.12.7:47800  (Tailscale)
   PIN      : 482913
 ==============================================
 ```
@@ -58,8 +59,31 @@ computer shows up under **On this Wi-Fi**. Tap it, type the PIN, and you're in.
 If it doesn't show up (some routers block discovery), tap **Enter address
 manually** and type the address the server printed.
 
-The app reconnects to the last computer on its own next time. Start the server
+The app reconnects to the last computer on its own next time, and keeps every
+computer you've connected to under **Saved** (tap × to remove one). Start the server
 with `--pin 123456` to keep the same PIN between restarts.
+
+## Using it away from home
+
+To control your computer from another house or over mobile data, use
+[Tailscale](https://tailscale.com) (free for personal use). It links your phone
+and computer into a private, encrypted network wherever they are, so you don't
+have to open ports on your router.
+
+1. Install Tailscale on the computer and on your phone, and sign in to both
+   with the same account.
+2. Restart the server. It now also prints a **Remote** address starting with
+   `100.`.
+3. On your phone, turn Tailscale on, open Glass Remote, tap **Enter address
+   manually**, and enter that `100.x.x.x` address and the PIN.
+
+After the first connection the computer is listed under **Saved** (marked
+*Remote*), so next time it's one tap. Your Wi-Fi connection is saved too.
+Start the server with a fixed PIN (`--pin 123456`) so the saved PIN keeps
+working, and set the computer not to sleep: the phone can't wake it.
+
+Don't forward port 47800 on your router instead: that would expose the
+computer to the whole internet with only a PIN and no encryption.
 
 ## What you can do
 

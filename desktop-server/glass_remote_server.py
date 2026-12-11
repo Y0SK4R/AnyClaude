@@ -129,6 +129,34 @@ def local_ip() -> str:
         s.close()
 
 
+def tailscale_ip() -> str | None:
+    """This computer's Tailscale address (100.64.0.0/10), if Tailscale is running."""
+    import ipaddress
+    cgnat = ipaddress.ip_network("100.64.0.0/10")
+    candidates: list[str] = []
+    # Routing toward Tailscale's own service address picks the Tailscale interface.
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("100.100.100.100", 53))
+        candidates.append(s.getsockname()[0])
+    except OSError:
+        pass
+    finally:
+        s.close()
+    try:
+        out = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=3)
+        candidates += out.stdout.split()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    for ip in candidates:
+        try:
+            if ipaddress.ip_address(ip) in cgnat:
+                return ip
+        except ValueError:
+            continue
+    return None
+
+
 class Server:
     def __init__(self, port: int, pin: str, name: str, allow_power: bool, verbose: bool = False):
         self.port, self.pin, self.name, self.allow_power = port, pin, name, allow_power
@@ -239,10 +267,17 @@ async def main() -> None:
         print("=" * 46)
         print("  Glass Remote server is running")
         print(f"  Computer : {args.name}")
-        print(f"  Address  : {local_ip()}:{args.port}")
+        print(f"  Wi-Fi    : {local_ip()}:{args.port}")
+        ts = tailscale_ip()
+        if ts:
+            print(f"  Remote   : {ts}:{args.port}  (Tailscale)")
         print(f"  PIN      : {pin}")
         print("=" * 46)
-        print("Open Glass Remote on your phone (same Wi-Fi) and enter the PIN.")
+        print("Open Glass Remote on your phone and enter the PIN.")
+        if ts:
+            print("Away from home? Turn on Tailscale on your phone and use the Remote address.")
+        else:
+            print("To use it away from home, install Tailscale (see README).")
         print("Press Ctrl+C to stop.\n")
         await asyncio.Future()
 
