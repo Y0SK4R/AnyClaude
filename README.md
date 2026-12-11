@@ -127,3 +127,16 @@ Without it, the release build is signed with the debug key.
 Kotlin, Jetpack Compose, [Haze](https://github.com/chrisbanes/haze) for the
 real-time backdrop blur (Android 12+; older versions get a tinted fallback),
 OkHttp WebSocket. The server is Python with `websockets` and `pynput`.
+
+## Publishing a release
+
+The **Build and release APK** workflow builds the app and creates a GitHub
+release with the APK and the server zip. Run it from the repository's
+**Actions** tab (**Run workflow**, then enter a version), or push a tag such as
+`v1.0.1`. Bump `versionCode` and `versionName` in `android/app/build.gradle.kts`
+first so phones accept the update.
+
+To sign releases with your own key, add the repository secrets
+`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
+Without them the workflow uses a throwaway debug key; Android then refuses to
+install a later build over an earlier one, so you'd uninstall first.
