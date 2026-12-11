@@ -13,6 +13,7 @@ Options:
     --pin 123456        Use a fixed PIN instead of a random one
     --name "My PC"      Name shown in the app
     --no-power          Refuse lock / sleep / restart / shutdown commands
+    --verbose           Print every command received (for troubleshooting)
 """
 from __future__ import annotations
 
@@ -129,8 +130,9 @@ def local_ip() -> str:
 
 
 class Server:
-    def __init__(self, port: int, pin: str, name: str, allow_power: bool):
+    def __init__(self, port: int, pin: str, name: str, allow_power: bool, verbose: bool = False):
         self.port, self.pin, self.name, self.allow_power = port, pin, name, allow_power
+        self.verbose = verbose
         self.scroll_remainder = [0.0, 0.0]
 
     def handle(self, msg: dict) -> dict | None:
@@ -190,6 +192,8 @@ class Server:
         await ws.send(json.dumps({"t": "auth_ok", "name": self.name, "os": SYSTEM, "v": PROTOCOL_VERSION}))
         try:
             async for raw in ws:
+                if self.verbose:
+                    print(f"    {raw}")
                 try:
                     reply = self.handle(json.loads(raw))
                 except Exception as e:  # bad message: report it, keep the session
@@ -221,10 +225,11 @@ async def main() -> None:
     p.add_argument("--pin", default=None, help="fixed 6-digit PIN (default: random each start)")
     p.add_argument("--name", default=socket.gethostname())
     p.add_argument("--no-power", action="store_true", help="disable lock/sleep/restart/shutdown")
+    p.add_argument("--verbose", action="store_true", help="print every command received")
     args = p.parse_args()
 
     pin = args.pin or f"{secrets.randbelow(1_000_000):06d}"
-    server = Server(args.port, pin, args.name, not args.no_power)
+    server = Server(args.port, pin, args.name, not args.no_power, args.verbose)
 
     loop = asyncio.get_running_loop()
     await loop.create_datagram_endpoint(

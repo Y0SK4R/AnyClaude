@@ -42,10 +42,30 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         if (host != null && pin != null) client.connect(host, prefs.getInt("port", DEFAULT_PORT), pin)
 
         viewModelScope.launch {
+            var wasConnected = false
+            var retries = 0
             client.state.collect { s ->
-                if (s is ConnState.Connected) {
-                    prefs.edit { putString("name", s.name) }
-                    stopScanning()
+                when (s) {
+                    is ConnState.Connected -> {
+                        wasConnected = true
+                        retries = 0
+                        prefs.edit { putString("name", s.name) }
+                        stopScanning()
+                    }
+                    is ConnState.Failed -> {
+                        // The link dropped (Wi-Fi blip, phone woke up): quietly retry a few times.
+                        val h = prefs.getString("host", null)
+                        val pin = prefs.getString("pin", null)
+                        if (wasConnected && retries < 3 && h != null && pin != null) {
+                            retries++
+                            delay(1500L * retries)
+                            client.connect(h, prefs.getInt("port", DEFAULT_PORT), pin)
+                        } else {
+                            wasConnected = false
+                        }
+                    }
+                    ConnState.Idle -> wasConnected = false
+                    is ConnState.Connecting -> Unit
                 }
             }
         }

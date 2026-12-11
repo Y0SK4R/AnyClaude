@@ -158,6 +158,9 @@ fun ConnectScreen(vm: RemoteViewModel, state: ConnState) {
                 PinEntry(
                     title = selected?.name ?: target?.first ?: "",
                     connecting = state is ConnState.Connecting,
+                    // Only jump to the PIN after tapping a found computer; while the
+                    // address is being typed, focus must stay in the address field.
+                    autoFocus = selected != null,
                 ) { pin -> target?.let { vm.connect(it.first, it.second, pin) } }
             }
         }
@@ -244,10 +247,10 @@ fun osLabel(os: String) = when (os) {
 }
 
 @Composable
-private fun PinEntry(title: String, connecting: Boolean, onSubmit: (String) -> Unit) {
+private fun PinEntry(title: String, connecting: Boolean, autoFocus: Boolean, onSubmit: (String) -> Unit) {
     var pin by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(title) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(title, autoFocus) { if (autoFocus) runCatching { focus.requestFocus() } }
     // A finished attempt that didn't take us to the remote screen failed: clear for a retry.
     LaunchedEffect(connecting) { if (!connecting && pin.length == 6) pin = "" }
 

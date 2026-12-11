@@ -3,6 +3,8 @@
 Control your computer from your Android phone: trackpad, keyboard, media keys,
 slideshow clicker and power controls, with a frosted "liquid glass" interface.
 
+![Glass Remote screens: connect, trackpad, keyboard, media, system](docs/screenshots.png)
+
 It has two parts:
 
 | Part | Where it runs | Folder |
@@ -89,6 +91,7 @@ python glass_remote_server.py --port 47800 --pin 123456 --name "Office PC" --no-
 | `--pin` | Fixed PIN instead of a random one at each start |
 | `--name` | Name shown in the app (default: the computer's hostname) |
 | `--no-power` | Refuse lock / sleep / restart / shutdown from the phone |
+| `--verbose` | Print every command received (for troubleshooting) |
 
 ## Security
 
