@@ -10,7 +10,7 @@ finds it on your Wi-Fi network and connects with the 6-digit PIN printed here.
 
 Options:
     --port 47800        WebSocket port (UDP discovery always uses port + 1)
-    --pin 123456        Use a fixed PIN instead of a random one
+    --pin 123456        Use this PIN (default: a random one, created once and reused)
     --name "My PC"      Name shown in the app
     --no-power          Refuse lock / sleep / restart / shutdown commands
     --verbose           Print every command received (for troubleshooting)
@@ -215,6 +215,24 @@ def tailscale_ip() -> str | None:
     return None
 
 
+def saved_pin() -> str:
+    """A random PIN made on first run and kept in ~/.glass_remote_pin, so the phone's saved PIN keeps working."""
+    import pathlib
+    path = pathlib.Path.home() / ".glass_remote_pin"
+    try:
+        pin = path.read_text().strip()
+        if len(pin) == 6 and pin.isdigit():
+            return pin
+    except OSError:
+        pass
+    pin = f"{secrets.randbelow(1_000_000):06d}"
+    try:
+        path.write_text(pin)
+    except OSError:
+        pass  # can't save it: still works, just a new PIN next time
+    return pin
+
+
 class Server:
     def __init__(self, port: int, pin: str, name: str, allow_power: bool, verbose: bool = False,
                  smoothing: bool = True):
@@ -316,16 +334,19 @@ class DiscoveryProtocol(asyncio.DatagramProtocol):
 
 
 async def main() -> None:
+    # Show each line straight away, even when output goes to a file or log.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)
     p = argparse.ArgumentParser(description="Glass Remote desktop server")
     p.add_argument("--port", type=int, default=47800)
-    p.add_argument("--pin", default=None, help="fixed 6-digit PIN (default: random each start)")
+    p.add_argument("--pin", default=None, help="fixed 6-digit PIN (default: one created on first run and reused)")
     p.add_argument("--name", default=socket.gethostname())
     p.add_argument("--no-power", action="store_true", help="disable lock/sleep/restart/shutdown")
     p.add_argument("--verbose", action="store_true", help="print every command received")
     p.add_argument("--no-smoothing", action="store_true", help="move the pointer exactly as messages arrive")
     args = p.parse_args()
 
-    pin = args.pin or f"{secrets.randbelow(1_000_000):06d}"
+    pin = args.pin or saved_pin()
     server = Server(args.port, pin, args.name, not args.no_power, args.verbose, not args.no_smoothing)
 
     loop = asyncio.get_running_loop()

@@ -16,7 +16,12 @@ It has two parts:
 
 ### 1. Start the server on your computer
 
-You need Python 3.9 or newer.
+**Windows:** download `GlassRemote-Server-x.y.z-Windows.exe` from the
+[Releases page](https://github.com/Y0SK4R/AnyClaude/releases) and double-click
+it. No Python needed. If SmartScreen says it's an unrecognized app, click
+**More info → Run anyway**. Keep its window open while you use the remote.
+
+**macOS / Linux (or Windows with Python):** you need Python 3.9 or newer.
 
 ```bash
 cd desktop-server
@@ -60,8 +65,8 @@ If it doesn't show up (some routers block discovery), tap **Enter address
 manually** and type the address the server printed.
 
 The app reconnects to the last computer on its own next time, and keeps every
-computer you've connected to under **Saved** (tap × to remove one). Start the server
-with `--pin 123456` to keep the same PIN between restarts.
+computer you've connected to under **Saved** (tap × to remove one). The server
+keeps the same PIN between restarts, so saved computers keep working.
 
 ## Using it away from home
 
@@ -79,8 +84,7 @@ have to open ports on your router.
 
 After the first connection the computer is listed under **Saved** (marked
 *Remote*), so next time it's one tap. Your Wi-Fi connection is saved too.
-Start the server with a fixed PIN (`--pin 123456`) so the saved PIN keeps
-working, and set the computer not to sleep: the phone can't wake it.
+Set the computer not to sleep: the phone can't wake it.
 
 Don't forward port 47800 on your router instead: that would expose the
 computer to the whole internet with only a PIN and no encryption.
@@ -112,7 +116,7 @@ python glass_remote_server.py --port 47800 --pin 123456 --name "Office PC" --no-
 | Option | Meaning |
 |--------|---------|
 | `--port` | WebSocket port (discovery uses port + 1) |
-| `--pin` | Fixed PIN instead of a random one at each start |
+| `--pin` | Use this PIN. By default a random PIN is made on first run and reused (stored in `~/.glass_remote_pin`; delete that file for a new one) |
 | `--name` | Name shown in the app (default: the computer's hostname) |
 | `--no-power` | Refuse lock / sleep / restart / shutdown from the phone |
 | `--verbose` | Print every command received (for troubleshooting) |

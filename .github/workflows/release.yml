@@ -1,13 +1,15 @@
-name: Build and release APK
+name: Build and release
 
-# Run from the Actions tab ("Run workflow"), or push a tag like v1.0.1.
+# Run from the Actions tab ("Run workflow"), or push a tag like v1.1.1.
+# Builds the Android APK and a Windows .exe of the desktop server, then
+# publishes both (plus the server as a zip for macOS/Linux) as a GitHub release.
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to release (e.g. 1.0.0)"
+        description: "Version to release (e.g. 1.1.1)"
         required: true
-        default: "1.0.0"
+        default: "1.1.1"
   push:
     tags: ["v*"]
 
@@ -15,7 +17,7 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,15 +28,6 @@ jobs:
           java-version: "17"
 
       - uses: android-actions/setup-android@v3
-
-      - name: Work out version
-        id: v
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "version=${{ github.event.inputs.version }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-          fi
 
       # Optional: sign with your own key. Add these repository secrets:
       # KEYSTORE_BASE64 (base64 of the .jks), KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD.
@@ -60,18 +53,80 @@ jobs:
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+
+  windows-server:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build GlassRemote-Server.exe
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r desktop-server/requirements.txt pyinstaller
+          pyinstaller --onefile --console --name GlassRemote-Server `
+            --hidden-import pynput.keyboard._win32 `
+            --hidden-import pynput.mouse._win32 `
+            desktop-server/glass_remote_server.py
+
+      - name: Check the exe starts
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\GlassRemote-Server.exe -ArgumentList "--pin","123456" -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+          Start-Sleep -Seconds 8
+          Get-Content out.txt, err.txt
+          if ($p.HasExited) { Write-Error "Server exited early (code $($p.ExitCode))"; exit 1 }
+          Stop-Process -Id $p.Id
+          if (-not (Select-String -Path out.txt -Pattern "PIN")) { Write-Error "Server did not print its PIN"; exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exe
+          path: dist/GlassRemote-Server.exe
+
+  release:
+    needs: [apk, windows-server]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Work out version
+        id: v
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${{ github.event.inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Package files
         run: |
           V=${{ steps.v.outputs.version }}
-          cp android/app/build/outputs/apk/release/app-release.apk "GlassRemote-$V.apk"
+          cp artifacts/apk/app-release.apk "GlassRemote-$V.apk"
+          cp artifacts/exe/GlassRemote-Server.exe "GlassRemote-Server-$V-Windows.exe"
           zip -j "GlassRemote-Server-$V.zip" desktop-server/glass_remote_server.py desktop-server/requirements.txt
+          ls -la
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           V=${{ steps.v.outputs.version }}
-          gh release create "v$V" "GlassRemote-$V.apk" "GlassRemote-Server-$V.zip" \
+          gh release create "v$V" \
+            "GlassRemote-$V.apk" \
+            "GlassRemote-Server-$V-Windows.exe" \
+            "GlassRemote-Server-$V.zip" \
             --target "${{ github.sha }}" \
             --title "Glass Remote $V" \
             --notes-file .github/release-notes.md

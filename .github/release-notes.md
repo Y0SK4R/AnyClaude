@@ -2,10 +2,11 @@ Glass Remote: control your computer from your Android phone, with a frosted liqu
 
 ## Downloads
 - **GlassRemote-x.y.z.apk**: the Android app (Android 8.0 or newer). Open it on your phone and allow installing from your browser or file manager when asked.
-- **GlassRemote-Server-x.y.z.zip**: the server to run on your computer (Windows, macOS or Linux, Python 3.9+).
+- **GlassRemote-Server-x.y.z-Windows.exe**: the server for Windows. Double-click it; no Python needed. If Windows SmartScreen warns about an unknown app, click **More info → Run anyway**, and allow it through the firewall when asked.
+- **GlassRemote-Server-x.y.z.zip**: the server as a Python script, for macOS or Linux (Python 3.9+).
 
 ## Quick start
-1. On your computer, unzip the server and run:
+1. On Windows, run **GlassRemote-Server-x.y.z-Windows.exe**. On macOS or Linux, unzip the server and run:
    ```
    pip install -r requirements.txt
    python glass_remote_server.py
