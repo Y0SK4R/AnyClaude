@@ -116,6 +116,7 @@ python glass_remote_server.py --port 47800 --pin 123456 --name "Office PC" --no-
 | `--name` | Name shown in the app (default: the computer's hostname) |
 | `--no-power` | Refuse lock / sleep / restart / shutdown from the phone |
 | `--verbose` | Print every command received (for troubleshooting) |
+| `--no-smoothing` | Move the pointer exactly as messages arrive, without gliding |
 
 ## Security
 

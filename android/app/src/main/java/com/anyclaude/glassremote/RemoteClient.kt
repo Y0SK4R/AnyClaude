@@ -18,10 +18,24 @@ import org.json.JSONObject
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
+import javax.net.SocketFactory
 
 const val DEFAULT_PORT = 47800
+
+private object NoDelaySocketFactory : SocketFactory() {
+    private val base = SocketFactory.getDefault()
+    private fun Socket.noDelay() = apply { tcpNoDelay = true }
+    override fun createSocket(): Socket = base.createSocket().noDelay()
+    override fun createSocket(host: String, port: Int): Socket = base.createSocket(host, port).noDelay()
+    override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
+        base.createSocket(host, port, localHost, localPort).noDelay()
+    override fun createSocket(host: InetAddress, port: Int): Socket = base.createSocket(host, port).noDelay()
+    override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket =
+        base.createSocket(address, port, localAddress, localPort).noDelay()
+}
 
 sealed interface ConnState {
     data object Idle : ConnState
@@ -35,6 +49,9 @@ data class FoundComputer(val name: String, val host: String, val port: Int, val 
 /** Talks to glass_remote_server.py over a WebSocket. Every command is one small JSON message. */
 class RemoteClient {
     private val http = OkHttpClient.Builder()
+        // Send every tiny pointer message at once instead of letting TCP batch
+        // them (Nagle's algorithm), which made the cursor move in jumps.
+        .socketFactory(NoDelaySocketFactory)
         .connectTimeout(5, TimeUnit.SECONDS)
         .pingInterval(10, TimeUnit.SECONDS)
         .build()

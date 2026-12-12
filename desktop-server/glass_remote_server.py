@@ -14,6 +14,7 @@ Options:
     --name "My PC"      Name shown in the app
     --no-power          Refuse lock / sleep / restart / shutdown commands
     --verbose           Print every command received (for troubleshooting)
+    --no-smoothing      Move the pointer exactly as messages arrive (no gliding)
 """
 from __future__ import annotations
 
@@ -25,6 +26,8 @@ import secrets
 import socket
 import subprocess
 import sys
+import threading
+import time
 
 try:
     import websockets
@@ -129,6 +132,61 @@ def local_ip() -> str:
         s.close()
 
 
+class PointerGlide(threading.Thread):
+    """
+    Moves the pointer in small steps at a steady rate.
+
+    Phone Wi-Fi tends to deliver trackpad messages in bursts. Applied directly,
+    each burst is one big jump and the cursor looks like it runs at a few frames
+    per second. Here incoming movement is added to a pending total, and a timer
+    thread moves the pointer a share of it every few milliseconds, so a burst
+    becomes a glide that finishes within about 25 ms.
+    """
+
+    RATE_HZ = 250
+    SHARE = 0.5  # fraction of the pending movement applied per tick
+    SNAP = 3     # pixels: when this little is left, finish in one step
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.lock = threading.Lock()
+        self.pending = [0.0, 0.0]
+
+    def add(self, dx: float, dy: float) -> None:
+        with self.lock:
+            self.pending[0] += dx
+            self.pending[1] += dy
+
+    def flush(self) -> None:
+        """Apply all pending movement now (before a click, so it lands in the right place)."""
+        with self.lock:
+            dx, dy = round(self.pending[0]), round(self.pending[1])
+            self.pending = [0.0, 0.0]
+        if dx or dy:
+            mouse.move(dx, dy)
+
+    @staticmethod
+    def _step(remaining: float, share: float) -> int:
+        if abs(remaining) <= PointerGlide.SNAP:
+            return round(remaining)
+        return int(remaining * share)
+
+    def run(self) -> None:
+        period = 1 / self.RATE_HZ
+        while True:
+            time.sleep(period)
+            with self.lock:
+                sx = self._step(self.pending[0], self.SHARE)
+                sy = self._step(self.pending[1], self.SHARE)
+                self.pending[0] -= sx
+                self.pending[1] -= sy
+            if sx or sy:
+                try:
+                    mouse.move(sx, sy)
+                except Exception:
+                    pass
+
+
 def tailscale_ip() -> str | None:
     """This computer's Tailscale address (100.64.0.0/10), if Tailscale is running."""
     import ipaddress
@@ -158,15 +216,25 @@ def tailscale_ip() -> str | None:
 
 
 class Server:
-    def __init__(self, port: int, pin: str, name: str, allow_power: bool, verbose: bool = False):
+    def __init__(self, port: int, pin: str, name: str, allow_power: bool, verbose: bool = False,
+                 smoothing: bool = True):
         self.port, self.pin, self.name, self.allow_power = port, pin, name, allow_power
         self.verbose = verbose
+        self.glide = PointerGlide() if smoothing else None
+        if self.glide:
+            self.glide.start()
         self.scroll_remainder = [0.0, 0.0]
 
     def handle(self, msg: dict) -> dict | None:
         t = msg.get("t")
+        if t in ("click", "down", "up") and self.glide:
+            self.glide.flush()
         if t == "move":
-            mouse.move(int(msg.get("dx", 0)), int(msg.get("dy", 0)))
+            dx, dy = int(msg.get("dx", 0)), int(msg.get("dy", 0))
+            if self.glide:
+                self.glide.add(dx, dy)
+            else:
+                mouse.move(dx, dy)
         elif t == "click":
             btn = BUTTONS.get(msg.get("b", "left"), Button.left)
             mouse.click(btn, max(1, min(3, int(msg.get("n", 1)))))
@@ -254,10 +322,11 @@ async def main() -> None:
     p.add_argument("--name", default=socket.gethostname())
     p.add_argument("--no-power", action="store_true", help="disable lock/sleep/restart/shutdown")
     p.add_argument("--verbose", action="store_true", help="print every command received")
+    p.add_argument("--no-smoothing", action="store_true", help="move the pointer exactly as messages arrive")
     args = p.parse_args()
 
     pin = args.pin or f"{secrets.randbelow(1_000_000):06d}"
-    server = Server(args.port, pin, args.name, not args.no_power, args.verbose)
+    server = Server(args.port, pin, args.name, not args.no_power, args.verbose, not args.no_smoothing)
 
     loop = asyncio.get_running_loop()
     await loop.create_datagram_endpoint(
